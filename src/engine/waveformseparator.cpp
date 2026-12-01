@@ -60,6 +60,28 @@ bool WaveformSeparator::load(const QString &modelPath, int threads, QString *err
         options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
         m_impl->session = std::make_unique<Ort::Session>(
             m_impl->env, modelPath.toUtf8().constData(), options);
+
+        // A graph loaded under the wrong driver would otherwise surface as an
+        // obscure ORT error mid-processing, or worse, as a read past the name
+        // vector. Fail at load time with the names that are actually there.
+        if (m_spec.inputName.isEmpty() || m_spec.outputName.isEmpty()) {
+            if (error)
+                *error = QStringLiteral("separator spec has no tensor names");
+            return false;
+        }
+        std::vector<QString> present;
+        Ort::AllocatorWithDefaultOptions allocator;
+        for (size_t i = 0; i < m_impl->session->GetInputCount(); ++i)
+            present.emplace_back(m_impl->session->GetInputNameAllocated(i, allocator).get());
+        if (std::find(present.begin(), present.end(), m_spec.inputName) == present.end()) {
+            if (error) {
+                *error = QStringLiteral("graph has no input named \"%1\" (found \"%2\")")
+                             .arg(m_spec.inputName, present.empty() ? QString()
+                                                                    : present.front());
+            }
+            return false;
+        }
+
         m_impl->loaded = true;
         return true;
     } catch (const Ort::Exception &exception) {

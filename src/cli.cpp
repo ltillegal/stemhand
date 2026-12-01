@@ -268,14 +268,23 @@ int runBatch(const BatchRequest &request)
         return 66;
     }
 
-    const QString driver = request.operation == BatchOperation::Denoise
-        ? QStringLiteral("gtcrn")
-        : QStringLiteral("htdemucs");
-
     ResolvedModel model;
     QString error;
-    if (!resolveModel(request.modelRef, request.storeRoot, {driver}, &model, &error)) {
+    const QStringList drivers = request.operation == BatchOperation::Denoise
+        ? QStringList{QStringLiteral("gtcrn")}
+        : QStringList{QStringLiteral("htdemucs"), QStringLiteral("roformer")};
+
+    if (!resolveModel(request.modelRef, request.storeRoot, drivers, &model, &error)) {
         std::fprintf(stderr, "%s\n", qPrintable(error));
+        return 1;
+    }
+    if (request.operation == BatchOperation::Separate
+        && model.manifest.driver != QLatin1String("htdemucs")) {
+        std::fprintf(stderr,
+                     "batch separation currently supports htdemucs models only; %s uses \"%s\".\n"
+                     "Use --separate --model %s for a two-stem pass.\n",
+                     qPrintable(model.manifest.id), qPrintable(model.manifest.driver),
+                     qPrintable(model.manifest.id));
         return 1;
     }
 

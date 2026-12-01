@@ -89,6 +89,13 @@ bool GtcrnDenoiser::load(const QString &modelPath, int threads, QString *error)
 
         Ort::AllocatorWithDefaultOptions allocator;
         const size_t inputCount = m_impl->session->GetInputCount();
+        if (inputCount != 4) {
+            if (error) {
+                *error = QStringLiteral("expected the GTCRN graph with 4 inputs, got %1")
+                             .arg(static_cast<int>(inputCount));
+            }
+            return false;
+        }
         for (size_t i = 0; i < inputCount; ++i) {
             auto name = m_impl->session->GetInputNameAllocated(i, allocator);
             m_impl->inputNames.emplace_back(name.get());
