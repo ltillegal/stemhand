@@ -37,6 +37,8 @@ QString kindLabel(const QString &kind)
         return QStringLiteral("music · 4 stems");
     if (kind == QLatin1String("drums5"))
         return QStringLiteral("drums · 5 stems");
+    if (kind == QLatin1String("vocals2"))
+        return QStringLiteral("vocals · 2 stems");
     if (kind == QLatin1String("voice"))
         return QStringLiteral("voice");
     if (kind == QLatin1String("denoise"))

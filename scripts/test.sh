@@ -27,6 +27,7 @@ check() {
         printf 'FAIL %s (expected %s, got %s)\n' "$label" "$expected" "$got"
         fail=1
     fi
+    return 0   # a failing check must not abort the run under `set -e`
 }
 
 "$root/scripts/demo-models.sh" "$root/build/demo-models" "$sign" "$root/.dev-keys/dev-signing.key" > /dev/null
@@ -112,7 +113,13 @@ fi
 
 # Batch: one model, many files, and a bad file must not stop the queue.
 voice="$root/build/models/denoise/gtcrn/1.0.0/gtcrn_simple.onnx"
-if [ -f "$voice" ] && [ -f "$root/build/testmix/mix3.wav" ]; then
+if [ -f "$voice" ] && [ -f "$root/build/testmix/mix.wav" ]; then
+    # The batch block needs two short inputs; derive them from the fixture mix.
+    for seconds in 3 6; do
+        short="$root/build/testmix/mix$seconds.wav"
+        [ -f "$short" ] || ffmpeg -v error -y -i "$root/build/testmix/mix.wav" -t "$seconds" "$short"
+    done
+
     batchdir="$root/build/test-batch"
     rm -rf "$batchdir"
     "$bin" --batch denoise "$batchdir" "$root/build/testmix/mix3.wav" \

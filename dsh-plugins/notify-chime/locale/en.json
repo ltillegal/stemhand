@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Completion chime",
+    "description": "Plays a short two-note chime when the agent finishes a turn and waits for your input.",
+    "detail": "docs/DETAIL.md"
+  }
+}

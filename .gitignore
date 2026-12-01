@@ -9,3 +9,8 @@ keys/dev.pub
 
 # Model weights are never committed
 *.onnx
+
+# Unrelated workspace artefacts and Python caches
+.rs-audit/
+__pycache__/
+*.pyc

@@ -1,0 +1,3 @@
+- insert:
+    - id: notify-chime
+      name: '@local/notify-chime'

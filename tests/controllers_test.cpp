@@ -3,6 +3,7 @@
 #include "exportcontroller.h"
 #include "engine/stemmixer.h"
 #include "engine/stemplayer.h"
+#include "engine/waveformseparator.h"
 #include "engine/wavreader.h"
 #include "engine/wavwriter.h"
 #include "modelstore.h"
@@ -31,6 +32,7 @@ private slots:
     void acceptsBarePathFromQml();
     void runsBatchDenoise();
     void exportsAudio();
+    void separatesWithContractStub();
     void playsStems();
     void remembersMixState();
     void installsFromRegistry();
@@ -310,6 +312,72 @@ void ControllersTest::exportsAudio()
     QVERIFY2(controller.error().isEmpty(), qPrintable(controller.error()));
     QVERIFY(QFileInfo::exists(target));
     QVERIFY(QFileInfo(target).size() > 1024);
+}
+
+// The real RoFormer is 910 MB and takes minutes per segment on the development
+// machine, so its binary contract is checked with a stub graph of the same
+// shape: waveform in, two sources out. This proves the chunking, the layout and
+// the crossfade, which is exactly what the driver adds on top of the model.
+void ControllersTest::separatesWithContractStub()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+
+    SeparatorSpec spec;
+    spec.sampleRate = 44100;
+    spec.segment = 352800;
+    spec.overlap = spec.segment / 4;
+    spec.stems = 2;
+    spec.channels = 2;
+    spec.stemNames = {QStringLiteral("vocals"), QStringLiteral("other")};
+    spec.inputName = QStringLiteral("mix");
+    spec.outputName = QStringLiteral("sources");
+
+    WaveformSeparator separator(spec);
+    QString error;
+    QVERIFY2(separator.load(QStringLiteral(STEMHAND_SOURCE_DIR "/tests/data/stub_separator.onnx"),
+                            1, &error),
+             qPrintable(error));
+
+    // Twelve seconds: more than one segment, so the crossfade is exercised.
+    const int frames = 44100 * 12;
+    QVector<float> input(static_cast<int>(frames) * 2);
+    for (int i = 0; i < frames; ++i) {
+        const float value = 0.3f * std::sin(i * 0.01f);
+        input[i * 2] = value;
+        input[i * 2 + 1] = -value;
+    }
+
+    QVERIFY2(separator.separate(input, directory.path(), QStringLiteral("tone"), &error),
+             qPrintable(error));
+
+    WavReader vocals;
+    QVERIFY2(vocals.open(directory.path() + QStringLiteral("/tone_vocals.wav"), &error),
+             qPrintable(error));
+    WavReader other;
+    QVERIFY2(other.open(directory.path() + QStringLiteral("/tone_other.wav"), &error),
+             qPrintable(error));
+
+    QCOMPARE(vocals.frames(), static_cast<qint64>(frames));
+    QCOMPARE(other.frames(), static_cast<qint64>(frames));
+
+    QVector<float> vocalsSamples(static_cast<int>(frames) * 2);
+    QVector<float> otherSamples(static_cast<int>(frames) * 2);
+    qint64 got = 0;
+    QVERIFY(vocals.read(frames, vocalsSamples.data(), &got, &error));
+    QVERIFY(other.read(frames, otherSamples.data(), &got, &error));
+
+    float maxVocalsError = 0.0f;
+    float maxOther = 0.0f;
+    for (int i = 0; i < vocalsSamples.size(); ++i) {
+        maxVocalsError = std::max(maxVocalsError, std::fabs(vocalsSamples[i] - input[i]));
+        maxOther = std::max(maxOther, std::fabs(otherSamples[i]));
+    }
+
+    // Quantisation is 1/32768; anything larger means the chunking loses or
+    // duplicates samples at a seam.
+    QVERIFY2(maxVocalsError < 1e-3f, qPrintable(QString::number(maxVocalsError)));
+    QVERIFY2(maxOther < 1e-3f, qPrintable(QString::number(maxOther)));
 }
 
 void ControllersTest::playsStems()

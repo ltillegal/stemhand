@@ -67,6 +67,8 @@ set(STEMHAND_ENGINE_SOURCES
     src/engine/fft.cpp
     src/engine/gtcrn.cpp
     src/engine/htdemucs.cpp
+    src/engine/roformer.cpp
+    src/engine/waveformseparator.cpp
     src/engine/batchrunner.cpp
     src/engine/wavwriter.cpp
     src/engine/wavreader.cpp
@@ -168,6 +170,8 @@ if(Qt6Test_FOUND)
         src/engine/fft.cpp
         src/engine/gtcrn.cpp
         src/engine/htdemucs.cpp
+        src/engine/roformer.cpp
+        src/engine/waveformseparator.cpp
         src/engine/batchrunner.cpp
         src/engine/wavwriter.cpp
         src/engine/wavreader.cpp
@@ -175,7 +179,9 @@ if(Qt6Test_FOUND)
         src/engine/stemplayer.cpp
     )
     target_include_directories(stemhand-tests PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}")
-    target_compile_definitions(stemhand-tests PRIVATE STEMHAND_MODEL_ENGINE_ABI=1)
+    target_compile_definitions(stemhand-tests PRIVATE
+        STEMHAND_MODEL_ENGINE_ABI=1
+        STEMHAND_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(stemhand-tests PRIVATE
         Qt6::Core Qt6::Gui Qt6::Network Qt6::Test Qt6::Concurrent Qt6::Multimedia
         PkgConfig::SODIUM

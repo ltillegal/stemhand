@@ -4,6 +4,7 @@
 #include "engine/gtcrn.h"
 #include "engine/batchrunner.h"
 #include "engine/htdemucs.h"
+#include "engine/roformer.h"
 #include "engine/stemmixer.h"
 #include "manifest.h"
 #include "modelstore.h"
@@ -28,8 +29,8 @@ struct ResolvedModel {
     QString weightsPath;
 };
 
-bool resolveModel(const QString &modelRef, const QString &storeRoot, const QString &driver,
-                  ResolvedModel *resolved, QString *error)
+bool resolveModel(const QString &modelRef, const QString &storeRoot,
+                  const QStringList &drivers, ResolvedModel *resolved, QString *error)
 {
     QString directory = modelRef;
 
@@ -42,8 +43,8 @@ bool resolveModel(const QString &modelRef, const QString &storeRoot, const QStri
         bool found = false;
         for (const QVariant &item : store.models()) {
             const QVariantMap map = item.toMap();
-            const bool driverMatches =
-                map.value(QStringLiteral("driver")).toString() == driver;
+            const bool driverMatches = drivers.contains(
+                map.value(QStringLiteral("driver")).toString());
             const bool idMatches =
                 modelRef.isEmpty() || map.value(QStringLiteral("id")).toString() == modelRef;
             if (driverMatches && idMatches) {
@@ -55,9 +56,10 @@ bool resolveModel(const QString &modelRef, const QString &storeRoot, const QStri
         if (!found) {
             if (error) {
                 *error = modelRef.isEmpty()
-                    ? QStringLiteral("no model with driver \"%1\" is installed").arg(driver)
+                    ? QStringLiteral("no model with driver \"%1\" is installed")
+                          .arg(drivers.join(QStringLiteral("\" or \"")))
                     : QStringLiteral("no installed model matches \"%1\" with driver \"%2\"")
-                          .arg(modelRef, driver);
+                          .arg(modelRef, drivers.join(QStringLiteral("\" or \"")));
             }
             return false;
         }
@@ -77,10 +79,11 @@ bool resolveModel(const QString &modelRef, const QString &storeRoot, const QStri
             *error = parseError;
         return false;
     }
-    if (manifest->driver != driver) {
+    if (!drivers.contains(manifest->driver)) {
         if (error) {
             *error = QStringLiteral("%1 %2 uses driver \"%3\", expected \"%4\"")
-                         .arg(manifest->id, manifest->version, manifest->driver, driver);
+                         .arg(manifest->id, manifest->version, manifest->driver,
+                              drivers.join(QStringLiteral("\" or \"")));
         }
         return false;
     }
@@ -111,7 +114,7 @@ int runDenoise(const DenoiseRequest &request)
 
     ResolvedModel model;
     QString error;
-    if (!resolveModel(request.modelRef, request.storeRoot, QStringLiteral("gtcrn"), &model,
+    if (!resolveModel(request.modelRef, request.storeRoot, {QStringLiteral("gtcrn")}, &model,
                       &error)) {
         std::fprintf(stderr, "%s\n", qPrintable(error));
         return 1;
@@ -177,7 +180,8 @@ int runSeparate(const SeparateRequest &request)
 
     ResolvedModel model;
     QString error;
-    if (!resolveModel(request.modelRef, request.storeRoot, QStringLiteral("htdemucs"), &model,
+    if (!resolveModel(request.modelRef, request.storeRoot,
+                      {QStringLiteral("htdemucs"), QStringLiteral("roformer")}, &model,
                       &error)) {
         std::fprintf(stderr, "%s\n", qPrintable(error));
         return 1;
@@ -186,32 +190,39 @@ int runSeparate(const SeparateRequest &request)
     const int threads =
         request.threads > 0 ? request.threads : std::max(1, QThread::idealThreadCount() / 2);
 
-    HtdemucsSeparator separator;
-    if (!separator.load(model.weightsPath, threads, &error)) {
-        std::fprintf(stderr, "%s\n", qPrintable(error));
-        return 1;
-    }
+    const bool isRoformer = model.manifest.driver == QLatin1String("roformer");
+    const int sampleRate = isRoformer ? RoformerSeparator::kSampleRate
+                                      : HtdemucsSeparator::kSampleRate;
+    const int channels = isRoformer ? RoformerSeparator::kChannels
+                                    : HtdemucsSeparator::kChannels;
 
     QVector<float> interleaved;
-    if (!decodeToChannels(request.input, HtdemucsSeparator::kSampleRate,
-                          HtdemucsSeparator::kChannels, &interleaved, &error)) {
+    if (!decodeToChannels(request.input, sampleRate, channels, &interleaved, &error)) {
         std::fprintf(stderr, "%s\n", qPrintable(error));
         return 1;
     }
 
-    const double duration =
-        interleaved.size() / (HtdemucsSeparator::kChannels
-                              * static_cast<double>(HtdemucsSeparator::kSampleRate));
-
+    const double duration = interleaved.size() / (channels * static_cast<double>(sampleRate));
     const QString base = QFileInfo(request.input).completeBaseName();
+
     QElapsedTimer timer;
     timer.start();
-
-    const bool ok = separator.separate(
-        interleaved, request.outputDir, base, &error, [](int done, int total) {
+    bool ok = false;
+    {
+        const auto report = [](int done, int total) {
             if (total > 1)
                 std::fprintf(stderr, "  chunk %d/%d\n", done, total);
-        });
+        };
+        if (isRoformer) {
+            RoformerSeparator separator;
+            ok = separator.load(model.weightsPath, threads, &error)
+                && separator.separate(interleaved, request.outputDir, base, &error, report);
+        } else {
+            HtdemucsSeparator separator;
+            ok = separator.load(model.weightsPath, threads, &error)
+                && separator.separate(interleaved, request.outputDir, base, &error, report);
+        }
+    }
     const double elapsed = timer.elapsed() / 1000.0;
 
     if (!ok) {
@@ -222,10 +233,10 @@ int runSeparate(const SeparateRequest &request)
     std::printf("model    %s %s (driver %s)\n", qPrintable(model.manifest.id),
                 qPrintable(model.manifest.version), qPrintable(model.manifest.driver));
     std::printf("input    %s  %.2fs  %d Hz stereo\n", qPrintable(request.input), duration,
-                HtdemucsSeparator::kSampleRate);
+                sampleRate);
     std::printf("threads  %d\n", threads);
     std::printf("elapsed  %.1fs  %.2fx realtime\n", elapsed, duration / qMax(elapsed, 1e-6));
-    for (const QString &stem : HtdemucsSeparator::stemNames()) {
+    for (const QString &stem : model.manifest.stems) {
         std::printf("stem     %s/%s_%s.wav\n", qPrintable(request.outputDir), qPrintable(base),
                     qPrintable(stem));
     }
@@ -258,7 +269,7 @@ int runBatch(const BatchRequest &request)
 
     ResolvedModel model;
     QString error;
-    if (!resolveModel(request.modelRef, request.storeRoot, driver, &model, &error)) {
+    if (!resolveModel(request.modelRef, request.storeRoot, {driver}, &model, &error)) {
         std::fprintf(stderr, "%s\n", qPrintable(error));
         return 1;
     }

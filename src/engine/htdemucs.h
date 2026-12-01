@@ -10,14 +10,9 @@
 
 namespace stemhand {
 
-// htdemucs (Hybrid Transformer Demucs) driver.
-//
-// The exported graph accepts exactly 343980 samples — 7.8 s at 44.1 kHz — and
-// nothing else: the export baked the training segment into a Reshape and a
-// reflect Pad, so shorter and longer inputs both fail at runtime. Separation is
-// therefore chunked, with a quarter-segment overlap and linear crossfades, and
-// stems are streamed to disk so memory stays bounded by one segment rather than
-// by the length of the track.
+// htdemucs (Hybrid Transformer Demucs) driver: 7.8 s segments, four stems.
+// The chunking and crossfading live in WaveformSeparator; this class only
+// supplies the model's contract and keeps the constants other code refers to.
 class HtdemucsSeparator
 {
 public:
@@ -37,10 +32,6 @@ public:
 
     bool load(const QString &modelPath, int threads, QString *error);
 
-    // `interleaved` is 44.1 kHz stereo. Writes <base>_drums.wav and friends into
-    // `outputDir`; `progress` is called with (chunkIndex, chunkCount).
-    // `cancel` is polled between chunks; a cancelled run removes the stems it
-    // has already written, so a half-separated folder never looks finished.
     bool separate(const QVector<float> &interleaved, const QString &outputDir,
                   const QString &baseName, QString *error,
                   const std::function<void(int, int)> &progress = {},

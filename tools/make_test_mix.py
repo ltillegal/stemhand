@@ -16,7 +16,7 @@ import wave
 import numpy as np
 
 RATE = 44100
-SECONDS = 8.0
+SECONDS = 8.0  # overridden by a numeric first argument
 RNG = np.random.default_rng(20261114)
 
 
@@ -134,6 +134,10 @@ def sdr(reference, estimate):
 
 
 def main():
+    global SECONDS
+    if len(sys.argv) > 1 and sys.argv[1].replace(".", "", 1).isdigit():
+        SECONDS = float(sys.argv[1])
+
     if len(sys.argv) > 1 and sys.argv[1] == "score":
         stems = sys.argv[2]
         names = ["drums", "bass", "other", "vocals"]

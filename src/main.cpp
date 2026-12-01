@@ -184,7 +184,7 @@ int main(int argc, char *argv[])
                 "  stemhand [file]                    open the app\n"
                 "  stemhand --scan [--json]           list the model store; exit 1 if broken\n"
                 "  stemhand --denoise <in> <out>      clean up speech (GTCRN)\n"
-                "  stemhand --separate <in> <outdir>  four stems (htdemucs)\n"
+                "  stemhand --separate <in> <outdir>  stems (htdemucs, or --model <vocals>)\n"
                 "  stemhand --batch <denoise|separate> <outdir> <file> [file...]\n"
                 "  stemhand --mix <stems-dir> <out.wav> [--mute <stem>] [--solo <stem>]\n"
                 "                                     [--gain <stem>=<db>]\n"

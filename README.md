@@ -171,6 +171,7 @@ ONNX Runtime необязателен при конфигурации: без н
 ./build/stemhand --separate song.mp3 stems/
 ./build/stemhand --mix stems/ mix.wav --solo vocals --gain vocals=3
 ./build/stemhand --mix stems/ mix.wav --mute drums
+./build/stemhand --separate song.mp3 vocals/ --model vocals/melband-roformer
 ./build/stemhand --batch denoise out/ speech1.wav speech2.wav
 ./build/stemhand --batch separate stems/ track1.mp3 track2.mp3
 ./build/stemhand --scan --json
@@ -402,6 +403,7 @@ more than the arithmetic, so one thread is the default.
 ./build/stemhand --separate song.mp3 stems/
 ./build/stemhand --mix stems/ mix.wav --solo vocals --gain vocals=3
 ./build/stemhand --mix stems/ mix.wav --mute drums
+./build/stemhand --separate song.mp3 vocals/ --model vocals/melband-roformer
 ./build/stemhand --batch denoise out/ speech1.wav speech2.wav
 ./build/stemhand --batch separate stems/ track1.mp3 track2.mp3
 ./build/stemhand --scan --json
