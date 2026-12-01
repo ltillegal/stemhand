@@ -97,8 +97,10 @@ bool WaveformSeparator::separate(const QVector<float> &interleaved, const QStrin
 
     // Per-channel statistics over the whole track, as Demucs does before the
     // model and undoes after it.
-    double mean[m_spec.channels] = {0.0, 0.0};
-    double variance[m_spec.channels] = {0.0, 0.0};
+    // std::vector, not VLA: the channel count is a runtime value now, and a
+    // variable-length array is a GCC extension that strict builds reject.
+    std::vector<double> mean(static_cast<size_t>(m_spec.channels), 0.0);
+    std::vector<double> variance(static_cast<size_t>(m_spec.channels), 0.0);
     for (qint64 i = 0; i < frames; ++i) {
         for (int c = 0; c < m_spec.channels; ++c)
             mean[c] += interleaved[i * m_spec.channels + c];
@@ -112,7 +114,7 @@ bool WaveformSeparator::separate(const QVector<float> &interleaved, const QStrin
         }
     }
 
-    double deviation[m_spec.channels];
+    std::vector<double> deviation(static_cast<size_t>(m_spec.channels), 0.0);
     for (int c = 0; c < m_spec.channels; ++c) {
         deviation[c] = std::sqrt(variance[c] / static_cast<double>(frames)) + 1e-8;
         if (deviation[c] < 1e-6)
@@ -147,8 +149,6 @@ bool WaveformSeparator::separate(const QVector<float> &interleaved, const QStrin
     const Ort::MemoryInfo memory =
         Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
     const std::array<int64_t, 3> inputShape{1, m_spec.channels, m_spec.segment};
-    const std::array<int64_t, 4> outputShape{1, m_spec.stems, m_spec.channels, m_spec.segment};
-
     std::vector<float> chunk(static_cast<size_t>(m_spec.channels) * m_spec.segment);
     // Sized for a whole segment: the last flush can cover more than one hop.
     std::vector<float> flushBuffer(static_cast<size_t>(m_spec.channels) * m_spec.segment);

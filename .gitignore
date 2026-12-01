@@ -7,8 +7,9 @@ models-dev/
 third_party/
 keys/dev.pub
 
-# Model weights are never committed
-*.onnx
+# Model weights are never committed; the 273-byte contract stub is an
+# exception because a test reads it.
+/*.onnx
 
 # Unrelated workspace artefacts and Python caches
 .rs-audit/

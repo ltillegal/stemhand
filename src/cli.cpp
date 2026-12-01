@@ -236,7 +236,12 @@ int runSeparate(const SeparateRequest &request)
                 sampleRate);
     std::printf("threads  %d\n", threads);
     std::printf("elapsed  %.1fs  %.2fx realtime\n", elapsed, duration / qMax(elapsed, 1e-6));
-    for (const QString &stem : model.manifest.stems) {
+    // Print the names the driver actually wrote, not what the manifest claims:
+    // a manifest with the wrong stem list would otherwise send the user to
+    // files that do not exist.
+    const QStringList written = isRoformer ? RoformerSeparator::stemNames()
+                                           : HtdemucsSeparator::stemNames();
+    for (const QString &stem : written) {
         std::printf("stem     %s/%s_%s.wav\n", qPrintable(request.outputDir), qPrintable(base),
                     qPrintable(stem));
     }
